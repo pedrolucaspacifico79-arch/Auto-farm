@@ -1,0 +1,162 @@
+--[[
+Fishing AutoFarm Hub - All-in-One
+Modular avançado + UI premium + Tool-based + Auto Sell + Tween + Anti-AFK
+--]]
+
+-- SERVIÇOS
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+
+local player = Players.LocalPlayer
+
+-- CONFIGURAÇÃO
+local TOOL_NAME = "FishingRod"
+local FISHING_SPOT_NAME = "FishingSpot"
+local SELL_REMOTE_NAME = "SellFish"
+local DELAY = 5
+
+-- ESTADOS
+local States = {Idle="Idle", Fishing="Fishing", Selling="Selling"}
+local currentState = States.Idle
+
+-- VARIÁVEIS
+local running = false
+local fishingSpot
+local sellRemote
+
+-- =====================================
+-- INICIALIZAÇÃO
+-- =====================================
+fishingSpot = workspace:WaitForChild(FISHING_SPOT_NAME)
+sellRemote = ReplicatedStorage:WaitForChild(SELL_REMOTE_NAME)
+
+-- =====================================
+-- ANTI-AFK
+-- =====================================
+player.Idled:Connect(function()
+	VirtualUser:CaptureController()
+	VirtualUser:ClickButton2(Vector2.new())
+	print("[AntiAFK] Clique simulado para evitar kick")
+end)
+
+-- =====================================
+-- FUNÇÕES PRINCIPAIS
+-- =====================================
+local function getFishingTool()
+	return player.Backpack:FindFirstChild(TOOL_NAME) or player.Character:FindFirstChild(TOOL_NAME)
+end
+
+local function useFishingTool(tool)
+	if tool then
+		tool:Activate()
+		print("[Fishing] Tool ativada")
+		currentState = States.Fishing
+	end
+end
+
+local function sellFish()
+	if sellRemote then
+		sellRemote:FireServer()
+		print("[Selling] Peixe vendido")
+		currentState = States.Selling
+	end
+end
+
+local function tweenToFishingSpot()
+	if not player.Character then return end
+	local hrp = player.Character:WaitForChild("HumanoidRootPart")
+	local tween = TweenService:Create(
+		hrp,
+		TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{CFrame = fishingSpot.CFrame}
+	)
+	tween:Play()
+	tween.Completed:Wait()
+	print("[Teleport] Chegou no ponto de pesca")
+end
+
+local function startAutoFarm()
+	if running then return end
+	running = true
+
+	task.spawn(function()
+		while running do
+			currentState = States.Idle
+
+			local tool = getFishingTool()
+			useFishingTool(tool)
+
+			task.wait(1) -- espera o peixe ser coletado
+
+			sellFish()
+
+			task.wait(DELAY)
+		end
+	end)
+end
+
+local function stopAutoFarm()
+	running = false
+	currentState = States.Idle
+end
+
+-- =====================================
+-- UI PREMIUM
+-- =====================================
+local function createUI()
+	local gui = Instance.new("ScreenGui", player.PlayerGui)
+	gui.Name = "FishingHubUI"
+
+	local frame = Instance.new("Frame", gui)
+	frame.Size = UDim2.new(0, 280, 0, 240)
+	frame.Position = UDim2.new(0.5, -140, 0.5, -120)
+	frame.BackgroundColor3 = Color3.fromRGB(20,20,20)
+	frame.Active = true
+	frame.Draggable = true
+	Instance.new("UICorner", frame)
+
+	local function createButton(text, posY)
+		local btn = Instance.new("TextButton", frame)
+		btn.Size = UDim2.new(0, 240, 0, 45)
+		btn.Position = UDim2.new(0.5, -120, 0, posY)
+		btn.Text = text
+		btn.BackgroundColor3 = Color3.fromRGB(40,40,40)
+		btn.TextColor3 = Color3.new(1,1,1)
+		Instance.new("UICorner", btn)
+		btn.MouseEnter:Connect(function() btn.BackgroundColor3 = Color3.fromRGB(60,60,60) end)
+		btn.MouseLeave:Connect(function() btn.BackgroundColor3 = Color3.fromRGB(40,40,40) end)
+		return btn
+	end
+
+	local toggleBtn = createButton("AutoFarm: OFF", 20)
+	local teleportBtn = createButton("Ir para Pesca", 85)
+	local sellBtn = createButton("Vender Peixes", 150)
+
+	local enabled = false
+	toggleBtn.MouseButton1Click:Connect(function()
+		enabled = not enabled
+		toggleBtn.Text = enabled and "AutoFarm: ON" or "AutoFarm: OFF"
+		toggleBtn.BackgroundColor3 = enabled and Color3.fromRGB(0,170,0) or Color3.fromRGB(40,40,40)
+
+		if enabled then
+			startAutoFarm()
+		else
+			stopAutoFarm()
+		end
+	end)
+
+	teleportBtn.MouseButton1Click:Connect(function()
+		tweenToFishingSpot()
+	end)
+
+	sellBtn.MouseButton1Click:Connect(function()
+		sellFish()
+	end)
+end
+
+-- =====================================
+-- INICIALIZAÇÃO DA UI
+-- =====================================
+createUI()
